@@ -48,9 +48,9 @@ class Connection
     private string $authUrl = 'https://auth.freshbooks.com/';
 
     /**
-     * @var string
+     * @var TokenStore
      */
-    private string $tokenFile;
+    private TokenStore $tokenStore;
 
     /**
      * @var array<string,mixed>
@@ -88,8 +88,9 @@ class Connection
      * @param string $appId
      * @param string $appSecret
      * @param string $redirectUri
+     * @param TokenStore $tokenStore Where the OAuth tokens are kept; never a file under this package.
      */
-    public function __construct(string $appId, string $appSecret, string $redirectUri)
+    public function __construct(string $appId, string $appSecret, string $redirectUri, TokenStore $tokenStore)
     {
         $this->appId = $appId;
         $this->appSecret = $appSecret;
@@ -102,29 +103,28 @@ class Connection
             'redirect_uri' => $this->redirectUri,
         ];
 
-        $this->tokenFile = __DIR__ . '/token.json';
+        $this->tokenStore = $tokenStore;
+        $tokens = $this->getTokenData();
 
-        if (file_exists($this->tokenFile)) {
-            $this->setTokens($this->getTokenData());
+        if ($tokens) {
+            $this->setTokens($tokens);
         }
     }
 
     /**
-     * @return string
+     * @return bool
      */
-    public function getTokenFile(): string
+    public function hasTokens(): bool
     {
-        return $this->tokenFile;
+        return null !== $this->getTokenData();
     }
 
     /**
      * @return void
      */
-    public function deleteTokenFile(): void
+    public function deleteTokens(): void
     {
-        if (file_exists($this->tokenFile)) {
-            unlink($this->tokenFile);
-        }
+        $this->tokenStore->delete();
     }
 
     /**
@@ -132,11 +132,7 @@ class Connection
      */
     public function getTokenData(): ?object
     {
-        if (file_exists($this->tokenFile)) {
-            return json_decode(file_get_contents($this->tokenFile));
-        } else {
-            return null;
-        }
+        return $this->tokenStore->get();
     }
 
     /**
@@ -160,14 +156,14 @@ class Connection
      */
     public function getExpireStatus(): bool
     {
-        if (!file_exists($this->tokenFile)) {
-            throw new \Exception('Token file not found.');
+        $tokenData = $this->getTokenData();
+
+        if (!$tokenData) {
+            throw new \Exception('Token not found.');
         }
 
-        $tokenData = $this->getTokenData();
-        $fileTime = filemtime($this->tokenFile);
-        $expireTime = time() - $tokenData->expires_in;
-        return ($expireTime + 600) > $fileTime;
+        $expireTime = time() - (int) $tokenData->expires_in;
+        return ($expireTime + 600) > (int) ($tokenData->saved_at ?? 0);
     }
 
     /**
@@ -192,17 +188,6 @@ class Connection
     public function getAccount(): Account
     {
         return $this->account;
-    }
-
-    /**
-     * @param string $key
-     * @param mixed $value
-     * @return Connection
-     */
-    private function addPayloadParam(string $key, mixed $value): Connection
-    {
-        $this->payload[$key] = $value;
-        return $this;
     }
 
     /**
@@ -234,18 +219,31 @@ class Connection
     }
 
     /**
+     * The authorize URL goes through the browser (page source, history, request logs), so it never
+     * carries the client secret: only the back-channel token request sends it.
+     *
      * @param array<string> $scopes
+     * @param string|null $state Sent back by FreshBooks to the redirect URI unchanged. Make it random,
+     *                           bind it to the user who starts the flow and check it in the callback.
      * @return string
      */
-    public function getAuthRequestUrl(array $scopes = []): string
+    public function getAuthRequestUrl(array $scopes = [], ?string $state = null): string
     {
-        $this->addPayloadParam('response_type', 'code');
+        $params = [
+            'client_id' => $this->appId,
+            'redirect_uri' => $this->redirectUri,
+            'response_type' => 'code',
+        ];
 
         if (!empty($scopes)) {
-            $this->addPayloadParam('scope', implode(' ', $scopes));
+            $params['scope'] = implode(' ', $scopes);
         }
 
-        return $this->createAuthUrl('oauth/authorize?') . http_build_query($this->payload);
+        if (null !== $state) {
+            $params['state'] = $state;
+        }
+
+        return $this->createAuthUrl('oauth/authorize?') . http_build_query($params);
     }
 
     /**
@@ -264,7 +262,9 @@ class Connection
         $this->httpClient->deleteHeader('Content-Type')->deleteHeader('Authorization');
         $res = $this->checkError($this->httpClient->post($this->apiUrl . 'auth/oauth/token', $this->payload));
 
-        file_put_contents($this->tokenFile, json_encode($res));
+        // when it was saved, for getExpireStatus()
+        $res->saved_at = time();
+        $this->tokenStore->set($res);
 
         return $res;
     }

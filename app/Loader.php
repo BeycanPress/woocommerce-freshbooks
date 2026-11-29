@@ -56,14 +56,22 @@ class Loader
         $this->addFunc('initFbConnection', function (bool $authenticate = false) {
             if (!$this->conn) {
                 try {
+                    // An older copy of the SDK (the theme's or another plugin's vendor can win the
+                    // autoload) writes the tokens to a file in the web root: never use it.
+                    if (!method_exists(Connection::class, 'hasTokens')) {
+                        $this->debug('The loaded FreshBooks SDK has no token store; update it.', 'CRITICAL');
+                        return null;
+                    }
+
                     if ($this->setting('clientId') && $this->setting('clientSecret')) {
                         $this->conn = new Connection(
                             $this->setting('clientId'),
                             $this->setting('clientSecret'),
-                            home_url('/wp-json/wcfb/get-access-token')
+                            home_url('/wp-json/wcfb/get-access-token'),
+                            new OptionTokenStore()
                         );
 
-                        if ($authenticate && file_exists($this->conn->getTokenFile())) {
+                        if ($authenticate && $this->conn->hasTokens()) {
                             $this->conn->refreshAuthentication();
                             $this->updateSetting('connected', true);
                             $this->conn->setAccount($this->setting('account'));
@@ -114,12 +122,16 @@ class Loader
             'wcfb_settings' == $_GET['page']
         ) {
             add_action('admin_enqueue_scripts', function (): void {
+                if (!current_user_can('manage_options')) {
+                    return;
+                }
                 if ($conn = $this->callFunc('initFbConnection')) {
                     $key = $this->addScript('admin.js', ['jquery']);
                     wp_localize_script($key, 'WCFB', [
                         'ajaxUrl' => admin_url('admin-ajax.php'),
                         'nonce' => $this->createNewNonce(),
-                        'fbUrl' => $conn->getAuthRequestUrl()
+                        // the OAuth callback acts only for this administrator with this state
+                        'fbUrl' => $conn->getAuthRequestUrl([], RestAPI::newOAuthState(get_current_user_id()))
                     ]);
                 }
             });

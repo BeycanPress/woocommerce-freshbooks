@@ -32,23 +32,23 @@
         },
         {
             "name": "beycanpress/freshbooks",
-            "version": "0.1.10",
-            "version_normalized": "0.1.10.0",
+            "version": "0.2.0",
+            "version_normalized": "0.2.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/BeycanPress/freshbooks.git",
-                "reference": "e5f71f4a6b40fc1d788f123576aa366c899a11c8"
+                "reference": "d1b17113eb1ebfbc00753e3c41e2c9ac11c0d2f9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/BeycanPress/freshbooks/zipball/e5f71f4a6b40fc1d788f123576aa366c899a11c8",
-                "reference": "e5f71f4a6b40fc1d788f123576aa366c899a11c8",
+                "url": "https://api.github.com/repos/BeycanPress/freshbooks/zipball/d1b17113eb1ebfbc00753e3c41e2c9ac11c0d2f9",
+                "reference": "d1b17113eb1ebfbc00753e3c41e2c9ac11c0d2f9",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.1"
             },
-            "time": "2024-11-27T10:32:46+00:00",
+            "time": "2026-11-29T03:07:40+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -69,7 +69,7 @@
             ],
             "support": {
                 "issues": "https://github.com/BeycanPress/freshbooks/issues",
-                "source": "https://github.com/BeycanPress/freshbooks/tree/0.1.10"
+                "source": "https://github.com/BeycanPress/freshbooks/tree/0.2.0"
             },
             "install-path": "../beycanpress/freshbooks"
         }

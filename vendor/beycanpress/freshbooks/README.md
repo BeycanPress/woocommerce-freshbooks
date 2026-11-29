@@ -12,6 +12,35 @@ WooCommerce FreshBooks integration plugin enhanced with this PHP SDK: [WooCommer
 composer require beycanpress/freshbooks
 ```
 
+### Token storage
+
+The SDK never writes the OAuth tokens to a file. You pass a `TokenStore` that keeps them somewhere a
+web server does not serve, for example a database row:
+
+```php
+<?php
+
+use BeycanPress\FreshBooks\TokenStore;
+
+class MyTokenStore implements TokenStore
+{
+    public function get(): ?object
+    {
+        // return the object given to set(), or null
+    }
+
+    public function set(object $tokens): void
+    {
+        // save $tokens (access and refresh token)
+    }
+
+    public function delete(): void
+    {
+        // remove the saved tokens
+    }
+}
+```
+
 ### Fist Connection
 
 ```php
@@ -22,13 +51,17 @@ use BeycanPress\FreshBooks\Connection;
 $connection = new Connection(
     'your_client_id', 
     'your_client_secret', 
-    'your_redirect_uri'
+    'your_redirect_uri',
+    new MyTokenStore()
 );
 
-// Get authorization url
-$authRequestUrl = $connection->getAuthRequestUrl();
+// Get authorization url: a random state, kept for the user who starts the flow
+$state = bin2hex(random_bytes(16));
+$authRequestUrl = $connection->getAuthRequestUrl([], $state);
 ```
-You will be redirected to the URL you got with the above method to get access from FreshBooks. When you confirm access via FreshBooks, you will be redirected to the redirect url address with "code" GET parameter.
+You will be redirected to the URL you got with the above method to get access from FreshBooks. When you confirm access via FreshBooks, you will be redirected to the redirect url address with "code" and "state" GET parameters.
+
+Accept the callback only from the user who started the flow, and only when its "state" equals the one you kept for that user; then discard it. Otherwise anyone can send his own authorization code to your callback and connect his FreshBooks account. The authorization URL never carries the client secret.
 
 By taking this "code" parameter, your FreshBooks connection will be established after receiving the access code via the method below.  However, you will need to do this process once. Because "access_token" will continue to be updated with "refresh_token" afterwards.
 
@@ -63,10 +96,11 @@ use BeycanPress\FreshBooks\Connection;
 $connection = new Connection(
     'your_client_id', 
     'your_client_secret', 
-    'your_redirect_uri'
+    'your_redirect_uri',
+    new MyTokenStore()
 );
 
-if (file_exists($connection->getTokenFile())) {
+if ($connection->hasTokens()) {
     $connection->refreshAuthentication();
     $connection->setAccount(/* get account id from your database */);
 }
@@ -77,7 +111,8 @@ if (file_exists($connection->getTokenFile())) {
 ```php
 
 // Get authorization url
-$authRequestUrl = $connection->getAuthRequestUrl();
+// $scopes (array) and $state (string) are optional; pass a state and check it in the callback.
+$authRequestUrl = $connection->getAuthRequestUrl($scopes, $state);
 
 // Get access token
 $connection->getAccessTokenByAuthCode(/* get code from $authRequestUrl */);
@@ -96,14 +131,14 @@ $accounts = $connection->getAccounts();
 // Get current account
 $account = $connection->getAccount();
 
-// Get token file path
-$tokenFile = $connection->getTokenFile();
+// Whether tokens are stored
+$hasTokens = $connection->hasTokens();
 
 // Get token data
 $tokenData = $connection->getTokenData();
 
-// Delete token file
-$tokenData = $connection->deleteTokenFile();
+// Delete the stored tokens
+$connection->deleteTokens();
 
 // Get token expire status
 $expireStatus = $connection->getExpireStatus();
@@ -157,10 +192,11 @@ use BeycanPress\FreshBooks\Models\InvoiceLine;
 $connection = new Connection(
     'your_client_id', 
     'your_client_secret', 
-    'your_redirect_uri'
+    'your_redirect_uri',
+    new MyTokenStore()
 );
 
-if (file_exists($connection->getTokenFile())) {
+if ($connection->hasTokens()) {
     $connection->refreshAuthentication();
     $connection->setAccount(/* get account id from your database */);
 }

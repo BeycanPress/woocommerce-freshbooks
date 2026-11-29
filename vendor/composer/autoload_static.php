@@ -7,7 +7,7 @@ namespace Composer\Autoload;
 class ComposerStaticInit02eacec343333f27284feb82d3281d59
 {
     public static $prefixLengthsPsr4 = array (
-        'B' => 
+        'B' =>
         array (
             'BeycanPress\\WooCommerce\\FreshBooks\\' => 35,
             'BeycanPress\\FreshBooks\\' => 23,
@@ -15,11 +15,11 @@ class ComposerStaticInit02eacec343333f27284feb82d3281d59
     );
 
     public static $prefixDirsPsr4 = array (
-        'BeycanPress\\WooCommerce\\FreshBooks\\' => 
+        'BeycanPress\\WooCommerce\\FreshBooks\\' =>
         array (
             0 => __DIR__ . '/../..' . '/app',
         ),
-        'BeycanPress\\FreshBooks\\' => 
+        'BeycanPress\\FreshBooks\\' =>
         array (
             0 => __DIR__ . '/..' . '/beycanpress/freshbooks/src',
         ),

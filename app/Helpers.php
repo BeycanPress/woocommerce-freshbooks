@@ -69,7 +69,9 @@ trait Helpers
     public function setting(string $setting = null, mixed $default = null): mixed
     {
         if (is_null(Loader::$settings)) {
-            Loader::$settings = get_option($this->settingKey);
+            // false on a fresh install: Loader::$settings is ?array, so that was a TypeError on every request
+            $settings = get_option($this->settingKey);
+            Loader::$settings = is_array($settings) ? $settings : [];
         }
 
         if (is_null($setting)) {
@@ -87,7 +89,8 @@ trait Helpers
     public function updateSetting(string $key, mixed $value): void
     {
         if (is_null(Loader::$settings)) {
-            Loader::$settings = get_option($this->settingKey);
+            $settings = get_option($this->settingKey);
+            Loader::$settings = is_array($settings) ? $settings : [];
         }
 
         Loader::$settings[$key] = $value;
@@ -96,6 +99,9 @@ trait Helpers
     }
 
     /**
+     * Logs through the WooCommerce logger (source woocommerce-freshbooks: uploads/wc-logs, which
+     * has a deny rule, or the database), never to a file in the plugin folder, which is served.
+     *
      * @param string $message
      * @param string $level
      * @param array<mixed> $context
@@ -103,47 +109,14 @@ trait Helpers
      */
     public function debug(string $message, string $level = 'INFO', array $context = []): void
     {
-        global $wp_filesystem;
-
-        if ($this->debugging) {
-            $content = $this->getTemplate('log', [
-                'level' => $level,
-                'message' => $message,
-                'context' => $context,
-                'date' => $this->getTime()->format('Y-m-d H:i:s')
-            ]);
-
-            $file = $this->pluginDir . 'debug.log';
-
-            if ($wp_filesystem->exists($file)) {
-                $content = $wp_filesystem->get_contents($file) . $content;
-                $wp_filesystem->put_contents($file, $content, FS_CHMOD_FILE);
-            } else {
-                $wp_filesystem->put_contents($file, $content, FS_CHMOD_FILE);
-            }
+        if (!$this->debugging || !function_exists('wc_get_logger')) {
+            return;
         }
-    }
 
-    /**
-     * @param string $datetime
-     * @return \DateTime
-     */
-    public function getTime(string $datetime = 'now'): \DateTime
-    {
-        return new \DateTime($datetime, new \DateTimeZone(wp_timezone_string()));
-    }
+        // no stack trace: its call arguments can hold the auth code, the tokens or the client secret
+        unset($context['trace']);
 
-    /**
-     * @param string $templateName
-     * @param array<mixed> $args
-     * @return string
-     */
-    public function getTemplate(string $templateName, array $args = []): string
-    {
-        extract($args);
-        ob_start();
-        include $this->pluginDir . 'app/' . $templateName . '.php';
-        return ob_get_clean();
+        wc_get_logger()->log(strtolower($level), $message, ['source' => 'woocommerce-freshbooks'] + $context);
     }
 
     /**
@@ -210,23 +183,5 @@ trait Helpers
     {
         wp_redirect($url);
         exit();
-    }
-
-    /**
-     * @return string
-     */
-    public function getCurrentUrl(): string
-    {
-        $siteURL = explode('/', get_site_url());
-        $requestURL = explode(
-            '/',
-            esc_url_raw(
-                isset($_SERVER['REQUEST_URI'])
-                ? wp_unslash($_SERVER['REQUEST_URI'])
-                : ''
-            )
-        );
-        $currentURL = array_unique(array_merge($siteURL, $requestURL));
-        return implode('/', $currentURL);
     }
 }

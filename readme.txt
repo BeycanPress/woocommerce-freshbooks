@@ -4,8 +4,8 @@ Tags: woocommerce, automation, freshbooks, invoicing, accounting
 Requires at least: 5.0
 Tested up to: 6.7.1
 Requires PHP: 8.1
-Stable Tag: 1.1.8
-Version: 1.1.8
+Stable Tag: 1.1.9
+Version: 1.1.9
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -42,6 +42,11 @@ You can easily translate with Loco translate.
 3. Enjoy.
 
 == Changelog ==
+
+= 1.1.9 =
+* Security and stability fixes.
+* Added: Discount handling in refunds.
+* Updated: FreshBooks SDK 0.2.0.
 
 = 1.1.8 =
 * Added: Refund support.

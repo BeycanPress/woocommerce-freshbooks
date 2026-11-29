@@ -18,6 +18,8 @@ class Settings
      */
     public function __construct()
     {
+        $this->guardCsfActions();
+
         CSF::createOptions($this->settingKey, [
             'framework_title'         => 'WC FreshBooks Settings' . ' <small>By BeycanPress</small>',
 
@@ -64,8 +66,17 @@ class Settings
         ]);
 
         $conn = $this->callFunc('initFbConnection', true);
-        if (isset($_GET['disconnect'])) {
-            $conn->deleteTokenFile();
+
+        // only on this plugin's settings page, for an administrator, with the nonce of the Disconnect link
+        global $pagenow;
+        if (
+            isset($_GET['disconnect'], $_GET['page'])
+            && 'admin.php' === $pagenow
+            && $this->settingKey === $_GET['page']
+            && current_user_can('manage_options')
+        ) {
+            check_admin_referer('wcfb_disconnect');
+            (new OptionTokenStore())->delete();
             $this->updateSetting('connected', false);
             $this->redirect(admin_url('admin.php?page=wcfb_settings'));
         }
@@ -118,7 +129,7 @@ class Settings
                     'title'   => esc_html__('Connect', 'woocommerce-freshbooks'),
                     'type'    => 'content',
                     'content' => '<span class="connected-status">' . esc_html__('Connected', 'woocommerce-freshbooks') . '</span><br>
-                    <a href="' . $this->getCurrentUrl() . '&disconnect=1" class="disconnect-from-freshbooks">' . esc_html__('Disconnect', 'woocommerce-freshbooks') . '</a>',
+                    <a href="' . esc_url(wp_nonce_url(admin_url('admin.php?page=' . $this->settingKey . '&disconnect=1'), 'wcfb_disconnect')) . '" class="disconnect-from-freshbooks">' . esc_html__('Disconnect', 'woocommerce-freshbooks') . '</a>',
                     'dependency' => ['connected', '==', true]
                 ],
                 [
@@ -200,6 +211,69 @@ class Settings
                 ],
             ]
         ]);
+    }
+
+    /**
+     * The settings save (posted form, ajax) and the other CSF admin actions need manage_options as
+     * well as their nonce, checked before CSF handles them: this plugin's CSF copy checks only the
+     * nonce, and runs the backup actions (export, import, reset) on any option.
+     *
+     * @return void
+     */
+    private function guardCsfActions(): void
+    {
+        $nonces = [
+            'csf-export' => 'csf_backup_nonce',
+            'csf-import' => 'csf_backup_nonce',
+            'csf-reset' => 'csf_backup_nonce',
+            'csf-get-icons' => 'csf_icon_nonce',
+            'csf-chosen' => 'csf_chosen_ajax_nonce',
+        ];
+
+        foreach ($nonces as $action => $nonceAction) {
+            // csf-export sends its nonce in the query string, the others in the body
+            add_action('wp_ajax_' . $action, function () use ($nonceAction): void {
+                $this->allowCsfAction($_REQUEST['nonce'] ?? '', $nonceAction);
+            }, 1);
+        }
+
+        $nonceField = 'csf_options_nonce' . $this->settingKey;
+
+        // ajax save: the nonce is inside the JSON "data" field
+        add_action('wp_ajax_csf_' . $this->settingKey . '_ajax_save', function () use ($nonceField): void {
+            $data = $_POST['data'] ?? '';
+            $data = is_string($data) ? json_decode(wp_unslash(trim($data)), true) : null;
+            $this->allowCsfAction(is_array($data) ? ($data[$nonceField] ?? '') : '', 'csf_options_nonce');
+        }, 1);
+
+        // form save: CSF stores a posted form on any admin request while it sets up on init (after this)
+        if (isset($_POST[$nonceField])) {
+            $this->allowCsfAction($_POST[$nonceField], 'csf_options_nonce');
+        }
+    }
+
+    /**
+     * @param mixed $nonce
+     * @param string $nonceAction
+     * @return void
+     */
+    private function allowCsfAction(mixed $nonce, string $nonceAction): void
+    {
+        if (
+            current_user_can('manage_options')
+            && is_string($nonce)
+            && wp_verify_nonce(wp_unslash($nonce), $nonceAction)
+        ) {
+            return;
+        }
+
+        $message = esc_html__('Sorry, you are not allowed to do that.', 'woocommerce-freshbooks');
+
+        if (wp_doing_ajax()) {
+            wp_send_json_error(['error' => $message], 403);
+        }
+
+        wp_die($message, '', ['response' => 403]);
     }
 
     /**
